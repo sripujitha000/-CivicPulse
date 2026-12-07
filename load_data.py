@@ -3,66 +3,79 @@ import pandas as pd
 import duckdb
 from pathlib import Path
 from datetime import datetime
+import re
 
-# 1. Locate the monthly CSV file
-file_path = Path("src/data/AEFS_requests_2025_11.csv")
+# Locate the data folder
+data_folder = Path("src/data")
 
-# 2. Read the CSV
-df = pd.read_csv(file_path)
+# Select only monthly CSV files (exclude the targets file)
+files = sorted(
+    file for file in data_folder.glob("AEFS_requests_*.csv")
+    if re.fullmatch(r"AEFS_requests_\d{4}_\d{2}\.csv", file.name)
+)
 
-# 3. Count rows
-rows_read = len(df)
+if not files:
+    raise FileNotFoundError("No monthly CSV files found in src/data")
 
-# Do not invent rejection rules.
-# Until the BRD defines validation rules, load all rows.
-rows_to_load = df.copy()
-rows_set_aside = 0
-
-# 4. Connect to DuckDB
+# Connect to DuckDB
 con = duckdb.connect("civicpulse.duckdb")
 
-# 5. Create the requests table
-con.register("monthly_data", rows_to_load)
+# Reset tables so rerunning this script does not duplicate records
+con.execute("DROP TABLE IF EXISTS requests")
+con.execute("DROP TABLE IF EXISTS run_log")
 
 con.execute("""
-CREATE TABLE IF NOT EXISTS requests AS
-SELECT * FROM monthly_data
-WHERE 1 = 0
+    CREATE TABLE run_log (
+        file_name VARCHAR,
+        run_time TIMESTAMP,
+        rows_read INTEGER,
+        rows_loaded INTEGER,
+        rows_set_aside INTEGER
+    )
 """)
 
-con.execute("""
-INSERT INTO requests
-SELECT * FROM monthly_data
-""")
+# Load each monthly CSV
+for file_path in files:
+    df = pd.read_csv(file_path)
+    rows_read = len(df)
 
-# 6. Create the run log table
-con.execute("""
-CREATE TABLE IF NOT EXISTS run_log (
-    file_name VARCHAR,
-    run_time TIMESTAMP,
-    rows_read INTEGER,
-    rows_loaded INTEGER,
-    rows_set_aside INTEGER
-)
-""")
+    # Load all rows until validation rules are approved
+    con.register("monthly_data", df)
 
-# 7. Insert one run log entry
-con.execute("""
-INSERT INTO run_log VALUES (?, ?, ?, ?, ?)
-""", [
-    file_path.name,
-    datetime.now(),
-    rows_read,
-    len(rows_to_load),
-    rows_set_aside
-])
+    if not con.execute("""
+        SELECT COUNT(*) FROM information_schema.tables
+        WHERE table_name = 'requests'
+    """).fetchone()[0]:
+        con.execute("""
+            CREATE TABLE requests AS
+            SELECT * FROM monthly_data
+        """)
+    else:
+        con.execute("""
+            INSERT INTO requests
+            SELECT * FROM monthly_data
+        """)
 
-# 8. Display results
-print("Monthly file loaded successfully!")
-print("Rows read:", rows_read)
-print("Rows loaded:", len(rows_to_load))
-print("Rows set aside:", rows_set_aside)
+    con.unregister("monthly_data")
 
+    con.execute("""
+        INSERT INTO run_log VALUES (?, ?, ?, ?, ?)
+    """, [
+        file_path.name,
+        datetime.now(),
+        rows_read,
+        rows_read,
+        0
+    ])
+
+    print(f"Loaded {file_path.name}: {rows_read} rows")
+
+# Display final results
+total = con.execute("SELECT COUNT(*) FROM requests").fetchone()[0]
+
+print("\nAll monthly files loaded successfully!")
+print("Files loaded:", len(files))
+print("Total rows:", total)
 print("\nRun log:")
 print(con.execute("SELECT * FROM run_log").fetchdf())
 

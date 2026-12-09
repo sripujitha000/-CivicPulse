@@ -23,3 +23,11 @@ python -m src.pipeline
 
 ## Project Status
 Initial setup completed.
+
+## Roles Name List
+1. Loader - Hirva Kansara
+2. Checks - Sri Pujitha Teki
+3. Warehouse - Rakhee Singh
+4. Measures - Sheba Ainembabazi
+5. Dashboard - Rakhee Singh
+6. Report - Hirva Kansara

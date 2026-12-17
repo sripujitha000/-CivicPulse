@@ -1,8 +1,12 @@
+# Private project data
+src/data/*.csv
+*.duckdb
+*.db
+
+# Python generated files
 __pycache__/
 *.pyc
 .venv/
 venv/
-*.duckdb
-*.db
-.env
-data/
+# Raw data folder
+src/data/raw/

@@ -8,5 +8,4 @@ __pycache__/
 *.pyc
 .venv/
 venv/
-# Raw data folder
-src/data/raw/
+src/data/raw

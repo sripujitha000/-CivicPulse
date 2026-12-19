@@ -6,7 +6,7 @@ Data Foundation and Service Analytics
 Aravali Estates Facility Services Private Limited
 
 ## Project Objective
-Analyze service requests, site performance, SLA compliance and contract-specific penalties.
+Analyze service requests, site performance, SLA compliance and contract-specific penalties. Contract-specific breach and penalty calculations must use the approved site contract terms and remain separate from generic data-quality checks.
 
 ## Technology Stack
 - Python 3.11+
@@ -16,16 +16,51 @@ Analyze service requests, site performance, SLA compliance and contract-specific
 - Streamlit
 - Docker
 
-## Run the Pipeline
+## Monthly Data Pipeline
+
+Place all 12 monthly request CSV files in `src/data/`. Keep source CSVs and the DuckDB database private; they are excluded from Git by `.gitignore`.
+
+Run the monthly pipeline:
 
 ```bash
 python -m src.pipeline
 ```
 
-## Project Status
-Initial setup completed. Day 9 monthly data loading pipeline completed for November 2025.
+The pipeline writes three tables:
+- `requests`: accepted records, preserving source columns and adding `source_file`.
+- `rejects`: rejected source records, preserving all original fields and adding `reason_code`, `reason_detail`, and `source_file`.
+- `run_log`: one row per monthly file with rows read, loaded, and rejected.
 
-## Roles Name List
+Every source row is accounted for: `rows_read = rows_loaded + rows_rejected`. Re-running a monthly file replaces only that file's existing records and log row, preventing duplicate accumulation.
+
+## Verification
+
+After loading all 12 months, run:
+
+```bash
+python verify_data.py
+python test_repeat_load.py
+```
+
+The verifier checks all 12 run-log rows, row reconciliation, table counts, and reject reason codes. The repeat-load test reloads one month and asserts that accepted, rejected, and run-log counts stay unchanged.
+
+## Reject reason codes
+
+- `MISSING_REQ_NO`
+- `MISSING_RAISED_ON`
+- `INVALID_RAISED_ON`
+- `INVALID_COMPLETED_ON`
+- `COMPLETED_BEFORE_RAISED`
+- `MISSING_CATEGORY`
+- `MISSING_SITE`
+- `MISSING_STATUS`
+- `MISSING_PRIORITY`
+- `CONFLICTING_DUPLICATE_REQ_NO`
+- `EXACT_DUPLICATE_ROW`
+
+A blank completion date is allowed because a request may still be open. The loader does not infer SLA breaches or penalty exposure from elapsed time; those calculations require approved contract-specific rules.
+
+## Team Roles
 1. Loader - Hirva Kansara
 2. Checks - Sri Pujitha Teki
 3. Warehouse - Rakhee Singh
@@ -33,39 +68,5 @@ Initial setup completed. Day 9 monthly data loading pipeline completed for Novem
 5. Dashboard - Rakhee Singh
 6. Report - Hirva Kansara
 
-## Day 9 – Monthly Data Loading Pipeline
-
-### Objective
-Load one monthly maintenance request CSV file into DuckDB and record the loading results.
-
-### File Processed
-AEFS_requests_2025_11.csv
-
-### Loading Results
-
-| Metric | Count |
-|---|---:|
-| Rows Read | 2321 |
-| Rows Loaded | 2193 |
-| Rows Set Aside | 128 |
-
-### Database Tables
-- requests_day9
-- set_aside_day9
-- run_log_day9
-
-### Validation
-- Verified loaded records in DuckDB.
-- Verified records set aside for review.
-- Verified run log entry.
-- Confirmed row reconciliation: 2193 + 128 = 2321.
-
-### Execution
-
-```bash
-python load_data.py
-python verify_data.py
-```
-
-### Note
-Conflicting duplicate request numbers and exact duplicate rows are set aside for review. Other data-quality checks and business-rule validations remain to be completed.
+## Notes
+These are explicit data-quality screening rules for the supplied monthly files. Confirm any additional mandatory-field or business-rule requirements with the project mentor before treating them as contractual violations.
